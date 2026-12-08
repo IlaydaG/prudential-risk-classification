@@ -1,0 +1,30 @@
+# Ortam / sistem
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+.ruff_cache/
+.DS_Store
+.ipynb_checkpoints/
+
+# Kimlik bilgileri (asla commit edilmez)
+.kaggle/
+kaggle.json
+.env
+
+# Kaggle verisi ve ondan türetilen dosyalar (yeniden dağıtılamaz)
+veri/
+cikti/islenmis/
+cikti/sentetik/
+cikti/tahminler/
+cikti/modeller/
+
+# Büyük / eski sunum dosyaları
+sunum/*.pdf
+sunum/eski_v1/
+
+# Kişisel notlar ve ödev belgesi
+NOTLAR.md
+odev/
+rapor/hoca_sorulari*.md

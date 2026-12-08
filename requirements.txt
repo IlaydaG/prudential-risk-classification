@@ -1,0 +1,16 @@
+numpy
+pandas
+scipy
+scikit-learn>=1.2
+imbalanced-learn
+xgboost>=2.0
+optuna
+torch
+pytorch-tabnet
+ctgan
+missingno
+matplotlib
+seaborn
+joblib
+tabulate
+kaggle

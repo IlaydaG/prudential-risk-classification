@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prudential"
+version = "1.0.0"
+description = "Prudential Life Insurance: çok sınıflı tablosal sınıflandırma hattı"
+readme = "README.md"
+requires-python = ">=3.10,<3.14"
+dynamic = ["dependencies"]
+
+[project.optional-dependencies]
+dev = ["ruff", "jupyter"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# PEP-8 denetimi:  ruff check .   |   biçimlendirme:  ruff format .
+[tool.ruff]
+line-length = 79
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B"]
+# N803/N806: ML geleneği (X, y); B905: zip uzunlukları bilerek farklı olabilir
+ignore = ["N803", "N806", "B905"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["prudential"]
