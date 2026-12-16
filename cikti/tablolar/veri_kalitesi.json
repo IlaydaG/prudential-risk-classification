@@ -1,0 +1,114 @@
+{
+  "yinelenen_satir": 30,
+  "sabit_kolonlar": [],
+  "aykiri_degerler": {
+    "Product_Info_4": {
+      "aykiri_sayisi": 0,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Ins_Age": {
+      "aykiri_sayisi": 0,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Ht": {
+      "aykiri_sayisi": 72,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Wt": {
+      "aykiri_sayisi": 854,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "BMI": {
+      "aykiri_sayisi": 1634,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Employment_Info_1": {
+      "aykiri_sayisi": 3535,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Employment_Info_4": {
+      "aykiri_sayisi": 7943,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Employment_Info_6": {
+      "aykiri_sayisi": 0,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Insurance_History_5": {
+      "aykiri_sayisi": 2668,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Family_Hist_2": {
+      "aykiri_sayisi": 34,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Family_Hist_3": {
+      "aykiri_sayisi": 197,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Family_Hist_4": {
+      "aykiri_sayisi": 11,
+      "min": 0.0,
+      "max": 0.943661972,
+      "aralik_disi_0_1": 0
+    },
+    "Family_Hist_5": {
+      "aykiri_sayisi": 206,
+      "min": 0.0,
+      "max": 1.0,
+      "aralik_disi_0_1": 0
+    },
+    "Medical_History_1": {
+      "aykiri_sayisi": 4456,
+      "min": 0.0,
+      "max": 240.0,
+      "aralik_disi_0_1": 38046
+    },
+    "Medical_History_10": {
+      "aykiri_sayisi": 0,
+      "min": 0.0,
+      "max": 240.0,
+      "aralik_disi_0_1": 460
+    },
+    "Medical_History_15": {
+      "aykiri_sayisi": 0,
+      "min": 0.0,
+      "max": 240.0,
+      "aralik_disi_0_1": 12413
+    },
+    "Medical_History_24": {
+      "aykiri_sayisi": 540,
+      "min": 0.0,
+      "max": 240.0,
+      "aralik_disi_0_1": 2624
+    },
+    "Medical_History_32": {
+      "aykiri_sayisi": 206,
+      "min": 0.0,
+      "max": 240.0,
+      "aralik_disi_0_1": 290
+    }
+  }
+}
