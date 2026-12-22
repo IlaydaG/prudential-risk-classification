@@ -1,6 +1,7 @@
 """Adım 5: Perceptron, XGBoost (Optuna + CV) ve TabNet eğitimi.
 
 Üretir: tablolar/{perceptron_arama,optuna_denemeler,tabnet_arama}.csv,
+        tablolar/xgb_ayar_oncesi_sonrasi.csv,
         tahminler/tahminler.joblib
 """
 
@@ -38,7 +39,8 @@ def main() -> None:
     for ad, egit in MODELLER.items():
         t0 = time.time()
         print(f"== {ad} eğitiliyor ==")
-        sonuc["proba"][ad], sonuc["bilgi"][ad] = egit(x_tr, y_tr, x_te)
+        ek = {"y_te": y_te} if ad == "XGBoost" else {}  # ayar öncesi/sonrası
+        sonuc["proba"][ad], sonuc["bilgi"][ad] = egit(x_tr, y_tr, x_te, **ek)
         sonuc["sure_sn"][ad] = round(time.time() - t0, 1)
         print(ad, metrikler.metrikler(sonuc["y_test"], sonuc["proba"][ad]))
 

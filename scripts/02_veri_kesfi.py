@@ -28,19 +28,13 @@ def main() -> None:
     json_yaz("kisit_kontrol.json", kisit)
     for ad, gecti in kisit["kontrol"].items():
         print(f"[{'PASS' if gecti else 'FAIL'}] {ad}")
-    ozet = {k: v for k, v in kisit.items() if k != "kontrol"}
-    print(json.dumps(ozet, indent=2, ensure_ascii=False))
+    print("Sınıf dağılımı:", kisit["sinif_dagilimi"])
 
     kalite = veri.kalite_tablosu(df, sayisal)
     json_yaz("veri_kalitesi.json", kalite)
-    print(
-        "Yinelenen satır:",
-        kalite["yinelenen_satir"],
-        "| sabit kolon:",
-        kalite["sabit_kolonlar"],
-    )
+    print(f"Yinelenen satır: {kalite['yinelenen_satir']}")
 
-    grafikler.eksiklik_grafikleri(df)
+    grafikler.eksiklik_grafigi(df)
     grafikler.sinif_grafigi(df)
     print(f"Çıktılar: {cfg.CIKTI_DIR}")
 

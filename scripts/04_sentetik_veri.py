@@ -21,16 +21,12 @@ def main() -> None:
     ornek = sentetik.uretici_ornegi(ham)
     print(f"Üreticiler için gerçek eğitim örneklemi: {len(ornek)} satır")
 
-    kolonlar = sentetik.ctgan_kolonlari(ham, sayisal, kategorik)
     sent_sm, yukseltilen = sentetik.smotenc_uret(ornek, kategorik)
-    sent_ct = sentetik.ctgan_uret(ornek, kolonlar, kategorik)
-    sent_sm.to_csv(cfg.SENTETIK_DIR / "smotenc_yeni.csv.gz", index=False)
+    sent_ct = sentetik.ctgan_uret(ornek, kategorik)
+    sent_sm.to_csv(cfg.SENTETIK_DIR / "smotenc.csv.gz", index=False)
     sent_ct.to_csv(cfg.SENTETIK_DIR / "ctgan.csv.gz", index=False)
 
-    # --- Sadakat ---
-    sayisal_k = [c for c in kolonlar if c in sayisal]
-    kat_k = [c for c in kolonlar if c in kategorik]
-    corr_k = sentetik.korelasyon_kolonlari(ornek, kolonlar, sayisal, kategorik)
+    # --- Sadakat (sayısal kolonlarda) ---
     # SMOTENC yalnızca çoğaltılan sınıfları üretir; referans da onlar
     ref_sm = ornek[ornek[cfg.HEDEF].isin(yukseltilen)]
     ozet, farklar = [], {}
@@ -38,38 +34,29 @@ def main() -> None:
         ("SMOTENC", sent_sm, ref_sm),
         ("CTGAN", sent_ct, ornek),
     ):
-        s_tablo = sentetik.sayisal_fidelity(ref, sent, sayisal_k)
-        s_tablo.to_csv(
-            cfg.TABLO_DIR / f"fidelity_{ad.lower()}_sayisal.csv", index=False
-        )
-        fark, skor = sentetik.korelasyon_farki(ref, sent, corr_k)
-        etiket = grafikler.y("benzerlik", "similarity")
-        farklar[f"{ad}: |ΔCorr| ({etiket}={skor:.3f})"] = fark
+        tablo = sentetik.sayisal_fidelity(ref, sent, sayisal)
+        tablo.to_csv(cfg.TABLO_DIR / f"fidelity_{ad.lower()}.csv", index=False)
+        fark, skor = sentetik.korelasyon_farki(ref, sent, sayisal)
+        farklar[f"{ad} (korelasyon benzerliği = {skor:.3f})"] = fark
         ozet.append(
             {
                 "yontem": ad,
-                "referans_satir": len(ref),
                 "sentetik_satir": len(sent),
-                "ks_ortalama": s_tablo["ks_stat"].mean(),
-                "ks_anlamsiz_orani(p>0.05)": float(
-                    (s_tablo["ks_p"] > 0.05).mean()
-                ),
-                "wasserstein_ortalama": s_tablo["wasserstein_norm"].mean(),
-                "kategorik_tvd_ortalama": sentetik.kategorik_tvd(
-                    ref, sent, kat_k
-                ),
+                "ks_ortalama": tablo["ks_stat"].mean(),
+                "wasserstein_ortalama": tablo["wasserstein_norm"].mean(),
                 "korelasyon_benzerlik": skor,
             }
         )
-    pd.DataFrame(ozet).to_csv(cfg.TABLO_DIR / "fidelity_ozet.csv", index=False)
-    print(pd.DataFrame(ozet).T)
+    ozet = pd.DataFrame(ozet)
+    ozet.to_csv(cfg.TABLO_DIR / "fidelity_ozet.csv", index=False)
+    print(ozet)
 
     # --- Fayda (TSTR / TRTR) ---
     fayda = sentetik.fayda_deneyleri(
-        ornek, sent_ct, sent_sm, kolonlar, kategorik, sayisal, test
+        ornek, sent_ct, sent_sm, sayisal, kategorik, test
     )
     fayda.to_csv(cfg.TABLO_DIR / "sentetik_fayda_tstr_trtr.csv", index=False)
-    print(fayda[["deney", "f1_macro", "qwk", "accuracy"]])
+    print(fayda[["deney", "f1_macro", "roc_auc_ovr_macro"]])
 
     grafikler.grafik_kde(ornek, sent_ct, sent_sm)
     grafikler.grafik_korelasyon(farklar)

@@ -28,3 +28,11 @@ sunum/eski_v1/
 NOTLAR.md
 odev/
 rapor/hoca_sorulari*.md
+
+# Eski (8 sınıflı) rapor sürümleri
+rapor/eski/
+
+# Claude Code dosyaları (GitHub'a gitmez)
+.claude/
+CLAUDE.md
+CLAUDE.local.md

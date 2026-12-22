@@ -1,52 +1,59 @@
-# Prudential Life Insurance — Çok Sınıflı Tablosal Sınıflandırma
+# Prudential Life Insurance — Risk Sınıflandırması
 
-Hayat sigortası başvurularını 8 sıralı risk sınıfına (`Response` 1–8) ayıran uçtan uca bir makine öğrenmesi hattı: veri kalitesi denetimi, gelişmiş eksik veri doldurma (MVI), iki yöntemle sentetik veri üretimi ve Perceptron / XGBoost / TabNet karşılaştırması.
+Hayat sigortası başvurularını üç risk grubuna (yüksek / orta / düşük) ayıran uçtan uca bir makine öğrenmesi hattı: veri kalitesi denetimi, eksik veri doldurma (MVI), iki yöntemle sentetik veri üretimi ve Perceptron / XGBoost / TabNet karşılaştırması.
 
-Veri: Kaggle [Prudential Life Insurance Assessment](https://www.kaggle.com/c/prudential-life-insurance-assessment) (`train.csv`, 59.381 satır, 126 özellik). Veri lisansı gereği repoda **yoktur**; nasıl indirileceği aşağıda.
+Veri: Kaggle [Prudential Life Insurance Assessment](https://www.kaggle.com/c/prudential-life-insurance-assessment) (`train.csv`, 59.381 başvuru). Veri lisansı gereği repoda **yoktur**; nasıl indirileceği aşağıda.
 
-## Sonuçlar (test kümesi, %20)
+## Problem tanımı
 
-| Model | macro-F1 | QWK | ROC-AUC (OvR) | PR-AUC |
-|---|---|---|---|---|
-| Perceptron | 0,231 | 0,317 | 0,725 | 0,259 |
-| **XGBoost** (Optuna) | **0,519** | **0,569** | **0,864** | **0,524** |
-| TabNet | 0,437 | 0,517 | 0,820 | 0,425 |
+- **Hedef:** `Response` 1–8 arası sıralı bir risk puanıdır (1 en riskli). Üç gruba toplanır:
 
-- MVI: IterativeImputer (MICE), medyana göre RMSE'yi %21 azalttı.
-- Sentetik veri: SMOTENC ve CTGAN dağılımları kısmen yakaladı (korelasyon benzerliği 0,97 / 0,96) ancak eğitim verisine eklenmeleri performansı artırmadı.
+  | Sınıf | Response | Başvuru |
+  |---|---|---|
+  | Yüksek risk | 1–2 | 12.759 |
+  | Orta risk | 3–6 | 19.106 |
+  | Düşük risk | 7–8 | 27.516 |
 
-Ayrıntılar: [rapor/rapor_IEEE_v2.md](rapor/rapor_IEEE_v2.md), tüm tablolar [cikti/tablolar/](cikti/tablolar/), grafikler [cikti/grafikler/](cikti/grafikler/).
+- **Özellikler:** Ürün, demografi, iş, sigortalı, sigorta geçmişi, aile geçmişi ve tıbbi geçmiş gruplarından **31** özellik (14 sayısal, 17 kategorik). Veri anonimleştirilmiştir: kolonların yalnızca grubu bilinir, sürekli değerler [0, 1] aralığına normalize edilmiştir.
+
+  | Grup | Kolon | Tür | Anlamı |
+  |---|---|---|---|
+  | Product_Info_1–7 | 7 | 6 kategorik, 1 sayısal (`_4`) | Başvurulan sigorta ürünü |
+  | Ins_Age, Ht, Wt, BMI | 4 | sayısal | Yaş, boy, kilo, vücut kitle indeksi |
+  | Employment_Info_1–6 | 6 | 3 kategorik, 3 sayısal (`_1, _4, _6`) | İş / çalışma geçmişi |
+  | InsuredInfo_1–7 | 7 | kategorik | Sigortalı kişiye ait bilgiler |
+  | Family_Hist_1–5 | 5 | 1 kategorik, 4 sayısal (`_2…_5`) | Aile sağlık geçmişi |
+  | Insurance_History_5 | 1 | sayısal | Sigorta geçmişi |
+  | Medical_History_1 | 1 | sayısal | Tıbbi geçmiş |
 
 ## Ödev kısıtları
 
-| Kısıt | Şart | Bu veri |
+| Kısıt | Şart | Bu proje |
 |---|---|---|
 | Satır | ≥ 20.000 | 59.381 |
-| Özellik | ≥ 20, en az %30 kategorik | 126, %85,7 kategorik/ikili |
-| Eksik veri | ≥ %5 NaN | %5,25 (doğal) |
-| Sınıf | ≥ 3 sınıf | 8 sınıf, en büyük/en küçük = 19,2 |
+| Özellik | ≥ 20, en az %30 kategorik | 31, 17'si kategorik (%55) |
+| Eksik veri | ≥ %5 NaN | doğal eksiklik (~%9) |
+| Sınıf | ≥ 3 | 3 |
 
-`scripts/02_veri_kesfi.py` bunları her çalıştırmada yeniden doğrular (`cikti/tablolar/kisit_kontrol.json`).
+`scripts/02_veri_kesfi.py` bunları her çalıştırmada doğrular (`cikti/tablolar/kisit_kontrol.json`).
 
 ## Proje yapısı
 
 ```
 ├── src/prudential/          # yeniden kullanılabilir kod (Python paketi)
-│   ├── config.py            # tüm ayarlar ve sabitler
+│   ├── config.py            # tüm ayarlar: özellik listesi, sınıf grupları, model ayarları
 │   ├── veri.py              # yükleme, kolon türleri, kısıt ve kalite kontrolü
-│   ├── onisleme.py          # MVI karşılaştırması, eksiklik bayrakları, kodlama, ölçekleme
+│   ├── onisleme.py          # MVI karşılaştırması, one-hot kodlama, ölçekleme
 │   ├── sentetik.py          # SMOTENC, CTGAN, KS / Wasserstein / korelasyon, TSTR / TRTR
 │   ├── modeller.py          # Perceptron, XGBoost + Optuna, TabNet
-│   ├── metrikler.py         # macro-F1, QWK, ROC-AUC, PR-AUC ve karşılaştırma tablosu
+│   ├── metrikler.py         # macro/weighted F1, ROC-AUC, PR-AUC
 │   └── grafikler.py         # ödevin 6 zorunlu grafiği
 ├── scripts/                 # hattı sırayla çalıştıran betikler (01 → 06)
-├── notebooks/               # veri kalitesi: önce / sonra (canlı gösterim)
+├── notebooks/               # veri kalitesi: önce / sonra
 ├── cikti/
-│   ├── tablolar/            # tüm sayısal sonuçlar (csv / json / md)
-│   ├── grafikler/           # Türkçe grafikler
-│   └── grafikler_en/        # İngilizce grafikler
-├── rapor/                   # IEEE formatında rapor, gereksinim analizi, literatür özeti
-├── sunum/                   # HTML sunum ve onu üreten kaynak
+│   ├── tablolar/            # sayısal sonuçlar (csv / json / md)
+│   └── grafikler/           # grafikler
+├── rapor/                   # proje raporu
 ├── veri/                    # train.csv buraya (git'e girmez)
 ├── pyproject.toml           # paket tanımı + ruff (PEP-8) ayarları
 └── requirements.txt
@@ -70,13 +77,11 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-`pip install -e .` hem bağımlılıkları kurar hem de `prudential` paketini içe aktarılabilir yapar; betikler ve notebook bu sayede `from prudential import ...` ile çalışır.
-
 ## Veri
 
 İki yoldan biri:
 
-1. **Kaggle API:** Kaggle → Settings → API → *Create New Token* ile `kaggle.json` dosyasını indirip `~/.kaggle/` klasörüne koyun, yarışma kurallarını kabul edin, sonra `python scripts/01_veri_indir.py` çalıştırın.
+1. **Kaggle API:** Kaggle → Settings → API → *Create New Token* ile `kaggle.json` dosyasını `~/.kaggle/` klasörüne koyun, yarışma kurallarını kabul edin, sonra `python scripts/01_veri_indir.py` çalıştırın.
 2. **Elle:** Yarışmanın *Data* sayfasından `train.csv`'yi indirip `veri/train.csv` olarak koyun.
 
 `kaggle.json` kişisel bir anahtardır; asla commit etmeyin (`.gitignore` onu dışarıda tutar).
@@ -85,41 +90,53 @@ pip install -e ".[dev]"
 
 Proje kökünden, sırayla:
 
-| # | Betik | Ne yapar | Üretir |
-|---|---|---|---|
-| 1 | `scripts/01_veri_indir.py` | Kaggle'dan `train.csv` indirir | `veri/train.csv` |
-| 2 | `scripts/02_veri_kesfi.py` | Kısıt kontrolü, kalite denetimi, **Grafik 1** | `kisit_kontrol.json`, `veri_kalitesi.json` |
-| 3 | `scripts/03_onisleme_mvi.py` | Train/test ayrımı, MVI karşılaştırması, kodlama, ölçekleme | `islenmis/islenmis.joblib` |
-| 4 | `scripts/04_sentetik_veri.py` | SMOTENC + CTGAN, sadakat, TSTR/TRTR, **Grafik 2-3** | `fidelity_*.csv`, `sentetik_fayda_tstr_trtr.csv` |
-| 5 | `scripts/05_modeller.py` | Perceptron, XGBoost + Optuna + CV, TabNet | `tahminler/tahminler.joblib` |
-| 6 | `scripts/06_degerlendirme.py` | Metrik tablosu, **Grafik 4-5-6** | `model_karsilastirma.csv`, grafikler |
+| # | Betik | Ne yapar |
+|---|---|---|
+| 1 | `scripts/01_veri_indir.py` | Kaggle'dan `train.csv` indirir |
+| 2 | `scripts/02_veri_kesfi.py` | Kısıt kontrolü, kalite denetimi, **Grafik 1** |
+| 3 | `scripts/03_onisleme_mvi.py` | Train/test ayrımı, MVI karşılaştırması, kodlama, ölçekleme |
+| 4 | `scripts/04_sentetik_veri.py` | SMOTENC + CTGAN, sadakat, TSTR/TRTR, **Grafik 2-3** |
+| 5 | `scripts/05_modeller.py` | Perceptron, XGBoost + Optuna + CV, TabNet |
+| 6 | `scripts/06_degerlendirme.py` | Metrik tablosu, **Grafik 4-5-6** |
 
-Hızlı deneme (küçük örneklem, az epoch; sonuçları rapora konmaz):
+Hızlı deneme (küçük örneklem, az epoch; sonuçlar rapora konmaz):
 
 ```powershell
 $env:HIZLI_MOD = "1"
 python scripts/02_veri_kesfi.py   # ... 06'ya kadar
 ```
 
-Grafikleri kayıtlı çıktılardan yeniden çizmek (eğitim yapmaz): `python scripts/grafikleri_ciz.py`. İngilizce grafikler için önce `$env:GRAFIK_DIL = "en"`.
+Tüm ayarlar [src/prudential/config.py](src/prudential/config.py) içindedir.
 
-Tam modda 04 ve 05 uzun sürer (CTGAN ve TabNet CPU'da eğitilir). Tüm ayarlar [src/prudential/config.py](src/prudential/config.py) içindedir.
+## Yöntem özeti
 
-## Tasarım kararları
+- **Sızıntı yok:** Train/test ayrımı (%80/%20, stratified) her şeyden önce yapılır; doldurucu, kodlayıcı ve ölçekleyici yalnızca eğitime fit edilir. Test kümesi sentetik üreticilere ve hiperparametre aramasına girmez.
+- **Veri kalitesi:** Yinelenen satır, sabit kolon, IQR aykırı değer ve [0, 1] aralık denetimi. Aykırı değerler silinmez; RobustScaler kullanılır.
+- **Eksik veri:** Hücre, satır ve kolon bazında ölçülür. Medyan (baz), KNNImputer ve IterativeImputer (MICE) iki yolla karşılaştırılır: gözlenen değerlerin %10'u gizlenip RMSE/MAE ile, ve her yöntemle doldurulmuş veriyle eğitilen aynı XGBoost'un doğrulama başarısıyla (doldurmasız "ham" veri dahil).
+- **Kodlama:** İkili kolonlar 0/1, diğer kategorikler one-hot, sayısallar RobustScaler.
+- **Sentetik veri:** SMOTENC (azınlık sınıfları çoğaltır) ve CTGAN. Sadakat: KS testi, Wasserstein mesafesi, korelasyon farkı. Fayda: TRTR, TSTR ve gerçek + sentetik.
+- **Modeller:** Perceptron (öğrenme oranı ızgarası), XGBoost (Optuna, ayar öncesi / sonrası karşılaştırmalı), TabNet (n_d = n_a ve n_steps ızgarası). Ayarlarda 5 katlı stratified CV kullanılır.
+- **Metrikler:** macro-F1, weighted-F1, ROC-AUC (OvR macro), PR-AUC (macro). Accuracy yalnızca bilgi için.
 
-- **Sızıntı yok:** Train/test ayrımı (%80/%20, stratified) MVI, kodlama ve ölçeklemeden **önce** yapılır; hepsi yalnızca eğitime fit edilir. Test kümesi ne sentetik üreticilere ne hiperparametre aramasına girer; erken durdurma için eğitimden ayrılan doğrulama kümesi kullanılır.
-- **MVI:** Medyan (baz), KNNImputer ve IterativeImputer, gözlenen değerlerin %10'u gizlenerek RMSE/MAE ile karşılaştırılır; en iyisi seçilir. ≥ %5 eksik kolonlara `<kolon>_eksik` bayrağı eklenir (eksikliğin kendisi bilgi taşıyabilir).
-- **Kodlama:** 2 seviye → 0/1; ≤ 20 seviye → one-hot; daha fazla → frekans kodlama. Sayısallar RobustScaler ile ölçeklenir (aykırı değerler silinmedi).
-- **Metrikler:** Dengesiz veri nedeniyle macro-F1, balanced accuracy, QWK, ROC-AUC (OvR macro) ve PR-AUC (macro); accuracy yalnızca bilgi için.
-- **Perceptron** olasılık üretmez; ROC/PR için skorlar softmax'a çevrilir (kalibre değil).
+## Sonuçlar
 
-## Ekip ve roller
+Tüm sayılar kodla üretilir ve [cikti/tablolar/](cikti/tablolar/) klasörüne yazılır; grafikler [cikti/grafikler/](cikti/grafikler/) klasöründedir. Ayrıntılı yorum: [rapor/rapor.md](rapor/rapor.md).
 
-| Rol | Sorumlu | Kod |
+| Tablo | Üreten adım | İçerik |
 |---|---|---|
-| Öğrenci 1 — Veri Mimarı ve Kalite Uzmanı | _[Ad Soyad]_ | `veri.py`, `onisleme.py`, `sentetik.py`, scripts 01-04, notebook |
-| Öğrenci 2 — Klasik ve Ağaç Tabanlı Modeller | _[Ad Soyad]_ | `modeller.py` (Perceptron, XGBoost), script 05 |
-| Öğrenci 3 — TabNet ve Karşılaştırmalı Analiz | _[Ad Soyad]_ | `modeller.py` (TabNet), `metrikler.py`, `grafikler.py`, script 06 |
+| `kisit_kontrol.json` | 02 | Ödev kısıtları, sınıf dağılımı, hücre ve satır bazında eksiklik |
+| `veri_kalitesi.json` | 02 | Yinelenen satır, sabit kolon, aykırı değer, aralık denetimi |
+| `eksik_oranlari.csv` | 02 | Kolon bazında eksik oranı |
+| `mvi_karsilastirma.csv` | 03 | Doldurma yöntemlerinin RMSE / MAE değeri |
+| `mvi_model_etkisi.csv` | 03 | Doldurma yönteminin model başarısına etkisi |
+| `fidelity_ozet.csv`, `fidelity_*.csv` | 04 | KS, Wasserstein, korelasyon benzerliği |
+| `sentetik_fayda_tstr_trtr.csv` | 04 | TRTR / TSTR / gerçek + sentetik |
+| `perceptron_arama.csv` | 05 | Öğrenme oranı araması |
+| `optuna_denemeler.csv` | 05 | XGBoost Optuna denemeleri |
+| `xgb_ayar_oncesi_sonrasi.csv` | 05 | Varsayılan ve ayarlı XGBoost |
+| `tabnet_arama.csv` | 05 | TabNet (n_d, n_steps) araması |
+| `model_karsilastirma.csv` | 06 | Üç modelin test metrikleri |
+| `sinif_raporu_*.csv` | 06 | Sınıf bazında precision / recall / F1 |
 
 ## Kod stili
 
@@ -129,9 +146,3 @@ PEP-8, [ruff](https://docs.astral.sh/ruff/) ile denetlenir (satır uzunluğu 79)
 ruff check .
 ruff format --check .
 ```
-
-## Bilinen sınırlar
-
-- CTGAN yüksek kardinaliteli kolonlar olmadan, 20.000 satırlık örneklemde ve 60 epoch ile eğitildi (CPU süresi). Daha fazla epoch ile sonuç iyileşebilir.
-- SMOTENC yalnızca azınlık sınıf satırı üretir; sadakat karşılaştırması bu sınıflara ait gerçek satırlarla yapılır.
-- Tek bölünme / tek tohum kullanıldı; MVI değerlendirmesi MCAR varsayar.

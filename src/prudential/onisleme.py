@@ -1,4 +1,4 @@
-"""Eksik veri doldurma (MVI), eksiklik bayrakları, kodlama ve ölçekleme.
+"""Eksik veri doldurma (MVI), kategorik kodlama ve ölçekleme.
 
 Sızıntı önlemi: imputer, kodlayıcı ve ölçekleyici yalnızca eğitim verisine
 fit edilir; test verisine yalnızca transform uygulanır.
@@ -13,6 +13,7 @@ import pandas as pd
 from sklearn.experimental import enable_iterative_imputer  # noqa: F401
 from sklearn.impute import IterativeImputer, KNNImputer, SimpleImputer
 from sklearn.linear_model import BayesianRidge
+from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import RobustScaler
 
 from prudential import config as cfg
@@ -106,18 +107,57 @@ def mvi_karsilastir(df_sayisal: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(satirlar).set_index("yontem")
 
 
-def ham_hazirla(
-    x: pd.DataFrame, mvi: MviModeli, sayisal: list[str], gosterge: list[str]
+def doldur(
+    x: pd.DataFrame, mvi: MviModeli, sayisal: list[str]
 ) -> pd.DataFrame:
-    """MVI uygular ve '<kolon>_eksik' bayrak kolonlarını ekler.
-
-    Bayraklar doldurma ÖNCESİ NaN'lardan üretilir.
-    """
+    """Sayısal kolonlardaki eksikleri fit edilmiş MVI modeliyle doldurur."""
     out = x.copy()
-    for g in gosterge:
-        out[f"{g}_eksik"] = x[g].isna().astype("int64")
     out[sayisal] = mvi.transform(x[sayisal])
     return out
+
+
+def mvi_model_etkisi(
+    x_tr: pd.DataFrame,
+    y_tr: pd.Series,
+    sayisal: list[str],
+    kategorik: list[str],
+) -> pd.DataFrame:
+    """Doldurma yönteminin model başarısına etkisi.
+
+    Eğitim verisinden bir örneklem alınır, içinden doğrulama kümesi
+    ayrılır; her yöntemle doldurulmuş veriyle aynı hızlı XGBoost eğitilip
+    doğrulama kümesinde ölçülür. "ham" satırında eksikler doldurulmaz
+    (XGBoost NaN değerleri kendisi işleyebilir). Test kümesi kullanılmaz.
+    """
+    from prudential.metrikler import metrikler
+    from prudential.modeller import hizli_xgb
+
+    n = min(cfg.MVI_ETKI_ORNEK, len(x_tr))
+    xs, _, ys, _ = (
+        train_test_split(
+            x_tr, y_tr, train_size=n, stratify=y_tr, random_state=cfg.RASTGELE
+        )
+        if n < len(x_tr)
+        else (x_tr, None, y_tr, None)
+    )
+    x_a, x_v, y_a, y_v = train_test_split(
+        xs,
+        ys,
+        test_size=cfg.VAL_ORANI,
+        stratify=ys,
+        random_state=cfg.RASTGELE,
+    )
+    satirlar = []
+    for yontem in ("ham",) + MviModeli.YONTEMLER:
+        if yontem == "ham":
+            a, v = x_a, x_v
+        else:
+            mvi = MviModeli(yontem).fit(x_a[sayisal])
+            a, v = doldur(x_a, mvi, sayisal), doldur(x_v, mvi, sayisal)
+        don = Donusturucu(sayisal, kategorik).fit(a)
+        proba = hizli_xgb(don.transform(a), y_a, don.transform(v))
+        satirlar.append({"yontem": yontem, **metrikler(y_v.to_numpy(), proba)})
+    return pd.DataFrame(satirlar).set_index("yontem")
 
 
 # --------------------------------------------------------------------------
@@ -126,48 +166,32 @@ def ham_hazirla(
 class Donusturucu:
     """Kategorik kodlama + ölçekleme. Yalnızca eğitim verisine fit edilir.
 
-    - 2 seviyeli kolon: olduğu gibi (0/1)
-    - <= MAX_ONEHOT seviye: one-hot
-    - daha fazla seviye: frekans kodlama (eğitimdeki göreli sıklık)
-    - sayısal + frekans kolonları: RobustScaler
+    - 2 seviyeli kategorik kolon: olduğu gibi (0/1)
+    - daha çok seviyeli kategorik kolon: one-hot
+    - sayısal kolonlar: RobustScaler (aykırı değerlere dayanıklı)
     """
 
-    def __init__(
-        self,
-        sayisal: list[str],
-        kategorik: list[str],
-        max_onehot: int = cfg.MAX_ONEHOT,
-    ) -> None:
+    def __init__(self, sayisal: list[str], kategorik: list[str]) -> None:
         self.sayisal = sayisal
         self.kategorik = kategorik
-        self.max_onehot = max_onehot
-
-    def _sayisal_blok(self, df: pd.DataFrame) -> pd.DataFrame:
-        blok = df[self.sayisal_].astype(float).copy()
-        for c, harita in self.frekans_.items():
-            blok[f"{c}__frek"] = df[c].map(harita).fillna(0.0)
-        return blok
 
     def fit(self, df: pd.DataFrame) -> Donusturucu:
-        self.sayisal_ = [c for c in self.sayisal if c in df.columns]
         self.ikili_: list[str] = []
         self.onehot_: dict[str, list[int]] = {}
-        self.frekans_: dict[str, dict[int, float]] = {}
-        for c in (k for k in self.kategorik if k in df.columns):
-            sayim = df[c].value_counts()
-            if len(sayim) <= 2:
+        for c in self.kategorik:
+            seviyeler = sorted(df[c].unique().tolist())
+            if len(seviyeler) <= 2:
                 self.ikili_.append(c)
-            elif len(sayim) <= self.max_onehot:
-                self.onehot_[c] = sorted(sayim.index.tolist())
             else:
-                self.frekans_[c] = (sayim / len(df)).to_dict()
-        self.scaler_ = RobustScaler().fit(self._sayisal_blok(df))
+                self.onehot_[c] = seviyeler
+        self.scaler_ = RobustScaler().fit(df[self.sayisal])
         return self
 
     def transform(self, df: pd.DataFrame) -> pd.DataFrame:
-        blok = self._sayisal_blok(df)
         olcekli = pd.DataFrame(
-            self.scaler_.transform(blok), columns=blok.columns, index=df.index
+            self.scaler_.transform(df[self.sayisal]),
+            columns=self.sayisal,
+            index=df.index,
         )
         parcalar = [olcekli, df[self.ikili_].astype(float)]
         for c, seviyeler in self.onehot_.items():

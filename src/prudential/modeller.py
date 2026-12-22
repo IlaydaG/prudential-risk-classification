@@ -45,59 +45,46 @@ def _dogrulama_ayir(x: pd.DataFrame, y: pd.Series):
 # --------------------------------------------------------------------------
 # Model 1: Perceptron (baseline)
 # --------------------------------------------------------------------------
-def _perceptron(eta0: float, ceza: dict) -> Perceptron:
+def _perceptron(eta0: float) -> Perceptron:
     return Perceptron(
         eta0=eta0,
+        penalty="l2",
+        alpha=cfg.PERCEPTRON_ALPHA,
         max_iter=cfg.PERCEPTRON_ITER,
         tol=1e-4,
         class_weight="balanced",
         random_state=cfg.RASTGELE,
-        **ceza,
     )
 
 
 def perceptron_egit(
     x_tr: pd.DataFrame, y_tr: pd.Series, x_te: pd.DataFrame
 ) -> tuple[np.ndarray, dict]:
-    """eta0 x ceza ızgarası, 3-kat CV, ölçüt: macro-F1.
-
-    Not: cezasız ve sıfır başlangıçlı Perceptron'da eta0 ölçek değiştirir
-    ama karar sınırını değiştirmez; bu yüzden ceza (alpha) da ızgaraya
-    eklendi.
-    """
+    """Öğrenme oranı (eta0) ızgarası, 3-kat CV, ölçüt: macro-F1."""
     xa, ya = x_tr.to_numpy(), y_tr.to_numpy()
     kayit = []
-    for ceza in cfg.PERCEPTRON_CEZA:
-        for eta0 in cfg.PERCEPTRON_ETA0:
-            skor = []
-            for tr, va in _cv().split(xa, ya):
-                m = _perceptron(eta0, ceza).fit(xa[tr], ya[tr])
-                skor.append(
-                    f1_score(ya[va], m.predict(xa[va]), average="macro")
-                )
-            kayit.append(
-                {
-                    "eta0": eta0,
-                    **{k: str(v) for k, v in ceza.items()},
-                    "cv_f1_macro": np.mean(skor),
-                    "cv_std": np.std(skor),
-                }
-            )
+    for eta0 in cfg.PERCEPTRON_ETA0:
+        skor = []
+        for tr, va in _cv().split(xa, ya):
+            m = _perceptron(eta0).fit(xa[tr], ya[tr])
+            skor.append(f1_score(ya[va], m.predict(xa[va]), average="macro"))
+        kayit.append(
+            {
+                "eta0": eta0,
+                "cv_f1_macro": np.mean(skor),
+                "cv_std": np.std(skor),
+            }
+        )
     tablo = pd.DataFrame(kayit).sort_values("cv_f1_macro", ascending=False)
     tablo.to_csv(cfg.TABLO_DIR / "perceptron_arama.csv", index=False)
 
-    en = tablo.iloc[0]
-    ceza = next(
-        c
-        for c in cfg.PERCEPTRON_CEZA
-        if {k: str(v) for k, v in c.items()} == {k: en[k] for k in c}
-    )
-    m = _perceptron(float(en["eta0"]), ceza).fit(xa, ya)
+    en_eta0 = float(tablo.iloc[0]["eta0"])
+    m = _perceptron(en_eta0).fit(xa, ya)
     skor = m.decision_function(x_te.to_numpy())
     # Perceptron olasılık vermez: ROC/PR için skorlar softmax ile
     # (kalibre OLMAYAN) olasılığa çevrilir.
     proba = softmax(skor / (skor.std() or 1.0), axis=1)
-    return proba, {"en_iyi": en.to_dict()}
+    return proba, {"en_iyi_eta0": en_eta0}
 
 
 # --------------------------------------------------------------------------
@@ -129,11 +116,48 @@ def _xgb_arama_alani(trial: optuna.Trial) -> dict:
     }
 
 
+def _xgb_cv(xs: pd.DataFrame, ys: pd.Series, p: dict) -> list[float]:
+    """Verilen parametrelerle stratified K-kat CV macro-F1 skorları."""
+    skor = []
+    for tr, va in _cv().split(xs, ys):
+        m = _xgb(p, cfg.XGB_ARAMA_AGAC)
+        m.fit(
+            xs.iloc[tr],
+            ys.iloc[tr],
+            sample_weight=compute_sample_weight("balanced", ys.iloc[tr]),
+            eval_set=[(xs.iloc[va], ys.iloc[va])],
+            verbose=False,
+        )
+        skor.append(
+            f1_score(ys.iloc[va], m.predict(xs.iloc[va]), average="macro")
+        )
+    return skor
+
+
+def _xgb_son_model(
+    x_tr: pd.DataFrame, y_tr: pd.Series, p: dict
+) -> XGBClassifier:
+    """Tüm eğitim verisiyle (doğrulama ile erken durdurarak) son model."""
+    x_a, x_v, y_a, y_v = _dogrulama_ayir(x_tr, y_tr)
+    m = _xgb(p, cfg.XGB_FINAL_AGAC)
+    m.fit(
+        x_a,
+        y_a,
+        sample_weight=compute_sample_weight("balanced", y_a),
+        eval_set=[(x_v, y_v)],
+        verbose=False,
+    )
+    return m
+
+
 def xgb_egit(
-    x_tr: pd.DataFrame, y_tr: pd.Series, x_te: pd.DataFrame
+    x_tr: pd.DataFrame, y_tr: pd.Series, x_te: pd.DataFrame, y_te=None
 ) -> tuple[np.ndarray, dict]:
-    """Optuna ile CV macro-F1'i en büyükleyen parametreleri bulur; son
-    modeli doğrulama kümesiyle erken durdurarak eğitir."""
+    """Optuna ile CV macro-F1'i en büyükleyen parametreleri bulur.
+
+    Karşılaştırma için aynı CV ile varsayılan (ayarsız) XGBoost da
+    değerlendirilir; y_te verilirse iki modelin test skoru da yazılır.
+    """
     if len(x_tr) > cfg.OPTUNA_ORNEK:
         xs, _, ys, _ = train_test_split(
             x_tr,
@@ -146,21 +170,7 @@ def xgb_egit(
         xs, ys = x_tr, y_tr
 
     def hedef(trial: optuna.Trial) -> float:
-        p = _xgb_arama_alani(trial)
-        skor = []
-        for tr, va in _cv().split(xs, ys):
-            m = _xgb(p, cfg.XGB_ARAMA_AGAC)
-            agirlik = compute_sample_weight("balanced", ys.iloc[tr])
-            m.fit(
-                xs.iloc[tr],
-                ys.iloc[tr],
-                sample_weight=agirlik,
-                eval_set=[(xs.iloc[va], ys.iloc[va])],
-                verbose=False,
-            )
-            skor.append(
-                f1_score(ys.iloc[va], m.predict(xs.iloc[va]), average="macro")
-            )
+        skor = _xgb_cv(xs, ys, _xgb_arama_alani(trial))
         trial.set_user_attr("cv_std", float(np.std(skor)))
         return float(np.mean(skor))
 
@@ -173,15 +183,31 @@ def xgb_egit(
         cfg.TABLO_DIR / "optuna_denemeler.csv", index=False
     )
 
-    x_a, x_v, y_a, y_v = _dogrulama_ayir(x_tr, y_tr)
-    m = _xgb(calisma.best_params, cfg.XGB_FINAL_AGAC)
-    m.fit(
-        x_a,
-        y_a,
-        sample_weight=compute_sample_weight("balanced", y_a),
-        eval_set=[(x_v, y_v)],
-        verbose=False,
+    # Ayar öncesi / sonrası karşılaştırması
+    varsayilan_cv = _xgb_cv(xs, ys, {})
+    m = _xgb_son_model(x_tr, y_tr, calisma.best_params)
+    karsilastirma = [
+        {
+            "model": "XGBoost varsayılan (ayarsız)",
+            "cv_f1_macro": np.mean(varsayilan_cv),
+            "cv_std": np.std(varsayilan_cv),
+        },
+        {
+            "model": "XGBoost Optuna ile ayarlı",
+            "cv_f1_macro": calisma.best_value,
+            "cv_std": calisma.best_trial.user_attrs["cv_std"],
+        },
+    ]
+    if y_te is not None:
+        m0 = _xgb_son_model(x_tr, y_tr, {})
+        for satir, model in zip(karsilastirma, (m0, m)):
+            satir["test_f1_macro"] = f1_score(
+                y_te, model.predict(x_te), average="macro"
+            )
+    pd.DataFrame(karsilastirma).to_csv(
+        cfg.TABLO_DIR / "xgb_ayar_oncesi_sonrasi.csv", index=False
     )
+
     bilgi = {
         "en_iyi_parametreler": calisma.best_params,
         "cv_f1_macro": calisma.best_value,
@@ -189,6 +215,25 @@ def xgb_egit(
         "onem_gain": m.get_booster().get_score(importance_type="gain"),
     }
     return m.predict_proba(x_te), bilgi
+
+
+def hizli_xgb(
+    x_tr: pd.DataFrame, y_tr: pd.Series, x_te: pd.DataFrame
+) -> np.ndarray:
+    """Sabit ayarlı hızlı XGBoost (MVI ve sentetik veri karşılaştırmaları
+    için). Eğitimde eksik sınıf olsa bile (n, N_SINIF) olasılık döndürür."""
+    sinif = np.sort(y_tr.unique())
+    m = XGBClassifier(
+        n_estimators=100 if cfg.HIZLI_MOD else 300,
+        max_depth=6,
+        learning_rate=0.1,
+        n_jobs=-1,
+        random_state=cfg.RASTGELE,
+    )
+    m.fit(x_tr, y_tr.map({c: i for i, c in enumerate(sinif)}))
+    tam = np.zeros((len(x_te), cfg.N_SINIF))
+    tam[:, sinif] = m.predict_proba(x_te)
+    return tam
 
 
 # --------------------------------------------------------------------------
@@ -222,7 +267,7 @@ def tabnet_egit(
     x_a, x_v, y_a, y_v = _dogrulama_ayir(x_tr, y_tr)
     xa, xv = x_a.to_numpy(np.float32), x_v.to_numpy(np.float32)
     ya, yv = y_a.to_numpy(np.int64), y_v.to_numpy(np.int64)
-    izgara = cfg.TABNET_GRID_HIZLI if cfg.HIZLI_MOD else cfg.TABNET_GRID
+    izgara = cfg.TABNET_GRID[:2] if cfg.HIZLI_MOD else cfg.TABNET_GRID
 
     en_f1, en_clf, kayit, gecmisler = -1.0, None, [], {}
     for n_d, n_steps in izgara:
