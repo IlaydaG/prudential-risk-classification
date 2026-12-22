@@ -1,27 +1,17 @@
 {
   "satir": 59381,
-  "ozellik_sayisi": 126,
-  "kategorik_sayisi": 108,
-  "kategorik_oran": 0.8571428571428571,
-  "nan_orani": 0.05253978678979942,
-  "nan_bilgi": {
-    "dogal_nan_orani": 0.05253978678979942,
-    "enjekte_edildi": false,
-    "enjekte_hucre": 0,
-    "son_nan_orani": 0.05253978678979942
-  },
-  "sinif_sayisi": 8,
+  "ozellik_sayisi": 31,
+  "kategorik_sayisi": 17,
+  "kategorik_oran": 0.5483870967741935,
+  "nan_orani": 0.09551713891322901,
+  "eksik_satir_orani": 1.0,
+  "sinif_sayisi": 3,
   "sinif_dagilimi": {
-    "1": 6207,
-    "2": 6552,
-    "3": 1013,
-    "4": 1428,
-    "5": 5432,
-    "6": 11233,
-    "7": 8027,
-    "8": 19489
+    "Yüksek risk": 12759,
+    "Orta risk": 19106,
+    "Düşük risk": 27516
   },
-  "dengesizlik_orani_max_min": 19.238894373149062,
+  "dengesizlik_orani_max_min": 2.1565953444627324,
   "kontrol": {
     "satir>=20000": true,
     "ozellik>=20": true,
